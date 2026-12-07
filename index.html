@@ -203,6 +203,12 @@ input.t:disabled{opacity:.25}
 select.tp{padding:5px 6px;font-size:13px;max-width:190px}
 select.tp option{background:var(--pop-b);color:var(--ink)}
 input.obs{width:100%;min-width:150px;border:1px solid transparent;border-radius:8px;padding:5px 7px;background:transparent;font-size:13px}
+.obsw{display:flex;align-items:center;gap:4px}.obsw input.obs{flex:1;min-width:110px}
+.rcs{display:flex;gap:4px;flex:none}
+.rc{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:8px;padding:3px 7px;font:600 11px/1 "JetBrains Mono",monospace;cursor:pointer}
+.rc:hover,.rc:focus-visible{filter:brightness(1.25);outline:none}.rc svg{width:12px;height:12px;flex:none}
+#dlgRc .dlg img{max-width:100%;max-height:68vh;display:block;margin:12px auto;border-radius:10px;border:1px solid var(--line)}
+#dlgRc .cap{font-weight:600;text-align:center;color:var(--muted)}
 input.obs:hover,input.obs:focus{border-color:var(--line);background:var(--field)}
 td.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13.5px}
 .tag{font-size:11.5px;padding:2px 8px;border-radius:7px;border:1px solid var(--line);color:var(--muted);white-space:nowrap;background:var(--field)}
@@ -417,6 +423,8 @@ dialog::backdrop{background:rgba(3,8,18,.6);backdrop-filter:blur(4px)}
       <label class="field" for="hKind">Tipo<select id="hKind"><option value="feriado">Feriado</option><option value="facultativo">Ponto facultativo</option></select></label>
       <button class="btn" id="hAdd" type="button">Adicionar</button>
     </div>
+    <h3>Comprovantes</h3>
+    <div class="actions"><span id="rcInfo" style="font-size:13px;color:var(--muted)"></span><button class="btn" id="rcClear" type="button">Apagar todas as fotos</button></div>
     <h3>Backup</h3>
     <div class="actions"><button class="btn" id="bkOut" type="button">Baixar backup (.json)</button><span class="hint" style="font-size:13px;color:var(--muted)">Para restaurar, use Importar.</span></div>
     <div class="foot">
@@ -463,6 +471,20 @@ dialog::backdrop{background:rgba(3,8,18,.6);backdrop-filter:blur(4px)}
     <div class="foot">
       <button class="btn ghost" id="phCancel" type="button">Cancelar</button>
       <button class="btn primary" id="phApply" type="button" disabled>Registrar</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Comprovante -->
+<dialog id="dlgRc">
+  <div class="dlg">
+    <h2>Comprovante de ponto</h2>
+    <div class="cap" id="rcCap"></div>
+    <img id="rcImg" alt="Foto do comprovante">
+    <div class="foot">
+      <button class="btn ghost" id="rcDel" type="button">Excluir foto</button>
+      <button class="btn" id="rcDown" type="button">Baixar foto</button>
+      <button class="btn primary" id="rcClose" type="button">Fechar</button>
     </div>
   </div>
 </dialog>
@@ -642,7 +664,7 @@ function renderMonth(){
       <td class="c">${tin("d")}</td><td class="c">${tin("g")}</td>
       <td class="num r" id="h-${dk}"></td><td class="num r" id="n-${dk}"></td><td class="num r" id="x-${dk}"></td><td class="num r" id="b-${dk}"></td>
       <td><select class="tp" id="f-${dk}-t" data-dk="${dk}" data-f="t" aria-label="Situação ${dt.getDate()}/${m+1}">${typeOptions(c.t,def)}</select></td>
-      <td><input class="obs" type="text" id="f-${dk}-o" data-dk="${dk}" data-f="o" value="${esc(e.o||"")}" aria-label="Observação ${dt.getDate()}/${m+1}"></td></tr>`;
+      <td><div class="obsw"><input class="obs" type="text" id="f-${dk}-o" data-dk="${dk}" data-f="o" value="${esc(e.o||"")}" aria-label="Observação ${dt.getDate()}/${m+1}"><span class="rcs" id="rc-${dk}"></span></div></td></tr>`;
   }
   $("tbody").innerHTML=html;
   updateWeeksUi();
@@ -666,6 +688,7 @@ function updateComputed(){
     wks[wk]=wks[wk]||{t:0,s:0}; if(c.h!=null) wks[wk].t+=c.h; wks[wk].s+=c.saldo;
     row.className=["d",c.t==="ferias"?"vac":c.t==="banco"?"bank":off?"off":"",dk===tk?"today":""].join(" ").trim();
     ["d","g"].forEach(f=>{const el=$(`f-${dk}-${f}`); if(el){el.disabled=dis; if(document.activeElement!==el) el.value=c.e[f]||"";}});
+    const RC=$("rc-"+dk); if(RC){const h=rcBtns(dk); if(RC.innerHTML!==h) RC.innerHTML=h;}
     const H=$("h-"+dk),N=$("n-"+dk),X=$("x-"+dk),B=$("b-"+dk);
     H.textContent="";N.textContent="";X.textContent="";X.className="num r";B.textContent="";B.className="num r";
     if(off) H.innerHTML=`<span class="tag${c.t==="ferias"?" vac":""}">${esc(c.t==="fds"?(w===0?"Domingo":"Sábado"):TYPES[c.t])}</span>`;
@@ -923,7 +946,7 @@ async function readImport(file){
       const o=JSON.parse(await file.text()); if(o.app!=="folha-ponto"||!o.years) throw new Error("json");
       impData={kind:"backup",name,o};
       const n=Object.values(o.years).reduce((a,y)=>a+Object.keys((y&&y.days)||{}).length,0);
-      showImpReview(`Backup “${name}”: restaura configurações e ${n} dia(s) registrados.`,[[n,"dias no backup"]],true);
+      showImpReview(`Backup “${name}”: restaura configurações e ${n} dia(s) registrados.`,[[n,"dias no backup"]].concat(Array.isArray(o.fotos)&&o.fotos.length?[[o.fotos.length,"comprovantes"]]:[]),true);
       return;
     }
     if(typeof XLSX==="undefined"){toast("Importação indisponível: a biblioteca de planilhas não carregou.");return;}
@@ -957,7 +980,9 @@ $("impApply").addEventListener("click",()=>{
   if(impData.kind==="backup"){
     const o=impData.o; cfg=Object.assign({},DEFAULT_CFG,o.cfg||{}); years=o.years;
     markDirty("cfg"); Object.keys(years).forEach(y=>markDirty("y"+y)); applyTheme();
-    $("dlgImp").close(); renderAll(); toast("Backup restaurado"); return;
+    $("dlgImp").close(); renderAll(); toast("Backup restaurado");
+    if(Array.isArray(o.fotos)&&o.fotos.length){(async()=>{let ok=0;for(const f of o.fotos){try{const blob=await (await fetch(f.img)).blob();await rcTx("readwrite",st=>st.put({key:f.key,dk:f.dk,slot:f.slot,time:f.time,w:f.w,h:f.h,blob,at:Date.now()}));rcKeys.set(f.key,{dk:f.dk,slot:f.slot,time:f.time,size:blob.size});ok++;}catch(e){}}updateComputed();toast(ok+" comprovante(s) restaurado(s)");})();}
+    return;
   }
   const replace=$("impRepl").checked; let n=0; const touched=new Set();
   for(const dk in impData.data){
@@ -989,7 +1014,7 @@ $("phFile").addEventListener("change",ev=>{const fs=[...ev.target.files];ev.targ
 ["dragleave","drop"].forEach(t=>$("phDrop").addEventListener(t,e=>{e.preventDefault();$("phDrop").classList.remove("over");if(t==="drop")[...e.dataTransfer.files].filter(f=>/^image\//.test(f.type)).forEach(addPhoto);}));
 const PROMPT='A imagem é a foto de um comprovante de registro de ponto do trabalhador, impresso em papel térmico por um relógio de ponto (REP) no Brasil. Leia a data e a hora do registro, que aparecem nas linhas "DATA:" e "HORA:". Responda somente com JSON no formato {"data":"DD/MM/AAAA","hora":"HH:MM"}. Se a imagem não for um comprovante de ponto ou se a data e a hora não estiverem legíveis, responda {"erro":"motivo em poucas palavras"}.';
 async function addPhoto(file){
-  const it={id:Math.random().toString(36).slice(2),url:URL.createObjectURL(file),state:"busy",date:"",time:"",slot:"",msg:"Lendo o comprovante…"};
+  const it={id:Math.random().toString(36).slice(2),url:URL.createObjectURL(file),state:"busy",date:"",time:"",slot:"",msg:"Lendo o comprovante…",file:file};
   phItems.push(it); renderPh();
   if(!sample){ await ocrPhoto(it,file); autoSlots(); renderPh(); return; }
   try{
@@ -1080,14 +1105,81 @@ $("phList").addEventListener("change",ev=>{
   if(k!=="slot") autoSlots(); if(!it.slot&&it.date&&it.time) it.slot="d";
   renderPh();
 });
-$("phApply").addEventListener("click",()=>{
-  let n=0;
-  try{ phItems.forEach(it=>{ if(it.date&&it.time&&it.slot&&it.state!=="busy"){ setEntry(it.date,it.slot,it.time); n++; } }); }
+$("phApply").addEventListener("click",async()=>{
+  let n=0; const jobs=[];
+  try{ phItems.forEach(it=>{ if(it.date&&it.time&&it.slot&&it.state!=="busy"){ setEntry(it.date,it.slot,it.time); n++; if(it.file) jobs.push([it.date,it.slot,it.time,it.file]); } }); }
   catch(err){ toast("Não foi possível registrar. Recarregue a página e tente de novo."); return; }
   phItems.forEach(it=>URL.revokeObjectURL(it.url)); phItems=[];
   $("dlgPh").close(); updateComputed(); if(view.tab==="y") renderYear();
-  toast(n+" registro(s) feito(s) pela foto");
+  let fail=0; for(const j of jobs){ try{ await rcSave(...j); }catch(e){ fail++; } }
+  if(jobs.length) updateComputed();
+  toast(n+" registro(s) feito(s) pela foto"+(jobs.length&&!fail?" · comprovante(s) guardado(s)":"")+(fail?" · não consegui guardar "+fail+" foto(s)":""));
 });
+
+
+// ---------- comprovantes (fotos reduzidas, guardadas no aparelho) ----------
+let rcDb=null; const rcKeys=new Map();
+function rcOpen(){
+  if(!rcDb){
+    rcDb=new Promise((ok,no)=>{try{const r=indexedDB.open("folhaPonto.fotos",1);r.onupgradeneeded=()=>r.result.createObjectStore("rc",{keyPath:"key"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);}catch(e){no(e);}});
+    rcDb.catch(()=>{rcDb=null;});
+  }
+  return rcDb;
+}
+function rcTx(mode,fn){return rcOpen().then(db=>new Promise((ok,no)=>{const t=db.transaction("rc",mode),q=fn(t.objectStore("rc"));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error);}));}
+async function rcShrink(file){
+  const bmp=await createImageBitmap(file),sc=Math.min(1,1100/Math.max(bmp.width,bmp.height));
+  const w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc),cv=document.createElement("canvas");cv.width=w;cv.height=h;
+  const cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,w,h);cx.drawImage(bmp,0,0,w,h);
+  const blob=await new Promise(ok=>cv.toBlob(ok,"image/jpeg",0.6)); if(!blob) throw new Error("jpeg");
+  return {blob,w,h};
+}
+async function rcSave(dk,slot,time,file){
+  const {blob,w,h}=await rcShrink(file),rec={key:dk+"|"+slot,dk,slot,time,blob,w,h,at:Date.now()};
+  await rcTx("readwrite",st=>st.put(rec));
+  rcKeys.set(rec.key,{dk,slot,time,size:blob.size});
+}
+const rcAll=()=>rcTx("readonly",st=>st.getAll());
+async function rcInit(){
+  try{ const all=await rcAll(); rcKeys.clear(); (all||[]).forEach(r=>rcKeys.set(r.key,{dk:r.dk,slot:r.slot,time:r.time,size:r.blob?r.blob.size:0})); updateComputed(); }catch(e){}
+}
+const RC_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
+function rcBtns(dk){
+  return ["d","g"].map(sl=>rcKeys.has(dk+"|"+sl)?`<button type="button" class="rc" data-rc="${dk}|${sl}" title="Ver comprovante da ${sl==="d"?"entrada":"saída"}" aria-label="Ver comprovante da ${sl==="d"?"entrada":"saída"}">${RC_ICON}${sl==="d"?"E":"S"}</button>`:"").join("");
+}
+let rcCur=null,rcUrl=null;
+async function openRc(key){
+  try{
+    const rec=await rcTx("readonly",st=>st.get(key)); if(!rec||!rec.blob){toast("Foto não encontrada.");return;}
+    rcCur=rec; if(rcUrl)URL.revokeObjectURL(rcUrl); rcUrl=URL.createObjectURL(rec.blob);
+    $("rcImg").src=rcUrl; const d=dateOf(rec.dk);
+    $("rcCap").textContent=(rec.slot==="d"?"Entrada":"Saída")+" · "+pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear()+" · "+rec.time;
+    $("dlgRc").showModal();
+  }catch(e){toast("Não consegui abrir a foto.");}
+}
+$("tbody").addEventListener("click",ev=>{const b=ev.target.closest(".rc");if(b)openRc(b.dataset.rc);});
+$("rcClose").addEventListener("click",()=>$("dlgRc").close());
+$("dlgRc").addEventListener("close",()=>{if(rcUrl){URL.revokeObjectURL(rcUrl);rcUrl=null;}$("rcImg").removeAttribute("src");});
+$("rcDown").addEventListener("click",()=>{
+  if(!rcCur) return; const a=document.createElement("a"); a.href=URL.createObjectURL(rcCur.blob);
+  a.download="Comprovante "+rcCur.dk+" "+(rcCur.slot==="d"?"entrada":"saida")+" "+rcCur.time.replace(":","h")+".jpg";
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+});
+$("rcDel").addEventListener("click",async()=>{
+  if(!rcCur||!confirm("Excluir esta foto do comprovante? O registro de ponto continua.")) return;
+  try{await rcTx("readwrite",st=>st.delete(rcCur.key));rcKeys.delete(rcCur.key);$("dlgRc").close();updateComputed();toast("Foto excluída");}catch(e){toast("Não consegui excluir a foto.");}
+});
+function rcInfoUpdate(){
+  let sz=0;rcKeys.forEach(v=>sz+=v.size||0);
+  $("rcInfo").textContent=rcKeys.size?rcKeys.size+" foto(s) guardada(s) · ~"+(sz/1048576).toFixed(1)+" MB neste aparelho":"Nenhuma foto guardada. Ao registrar o ponto por foto, o comprovante fica salvo aqui.";
+  $("rcClear").disabled=!rcKeys.size;
+}
+$("btnSettings").addEventListener("click",rcInfoUpdate);
+$("rcClear").addEventListener("click",async()=>{
+  if(!rcKeys.size||!confirm("Apagar todas as fotos de comprovantes deste aparelho? Os registros de ponto continuam.")) return;
+  try{await rcTx("readwrite",st=>st.clear());rcKeys.clear();updateComputed();rcInfoUpdate();toast("Fotos apagadas");}catch(e){toast("Não consegui apagar as fotos.");}
+});
+const blobToDataUrl=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(b);});
 
 // ---------- exportação ----------
 let dl=null;
@@ -1115,7 +1207,7 @@ function monthRows(y,m,startBal){
       c.t==="normal"?"":(c.t==="fds"?(r.dt.getDay()===0?"Domingo":"Sábado"):TYPES[c.t]+(r.hol&&OFF.has(c.t)?" – "+r.hol.name:"")),e.o||""]});}
   bal+=s.adj; return {rows,s,end:bal};
 }
-function exportPdf(full){
+async function exportPdf(full){
   if(!window.jspdf||!window.jspdf.jsPDF){toast("Exportação em PDF indisponível: a biblioteca não carregou.");return;}
   const {jsPDF}=window.jspdf,doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
   if(typeof doc.autoTable!=="function"){toast("Exportação em PDF indisponível.");return;}
@@ -1151,6 +1243,20 @@ function exportPdf(full){
     doc.setDrawColor(120,130,150);doc.setLineWidth(.3);doc.line(20,yy,110,yy);doc.line(W-110,yy,W-20,yy);
     doc.setFontSize(8.5);doc.setTextColor(80,92,115);doc.setFont("helvetica","normal");doc.text(cfg.nome||"Servidor(a)",65,yy+4.5,{align:"center"});doc.text("Chefia imediata",W-65,yy+4.5,{align:"center"});
   });
+  try{
+    const recs=((await rcAll())||[]).filter(r=>+r.dk.slice(0,4)===y&&(full||+r.dk.slice(5,7)-1===view.m)).sort((a,b)=>(a.dk+(a.slot==="d"?0:1)).localeCompare(b.dk+(b.slot==="d"?0:1)));
+    if(recs.length){
+      const cols=5,gap=4,cw=(W-24-gap*(cols-1))/cols,ih=60,rowH=ih+9,perPage=cols*2;
+      for(let i=0;i<recs.length;i++){
+        if(i%perPage===0){doc.addPage();header("Comprovantes de ponto · "+(full?y:MESES[view.m]+" de "+y),ident);}
+        const k=i%perPage,cx=12+(k%cols)*(cw+gap),cy=32+Math.floor(k/cols)*(rowH+4),r=recs[i],sc=Math.min(cw/r.w,ih/r.h),iw=r.w*sc,ihh=r.h*sc;
+        doc.setDrawColor(205,215,232);doc.setLineWidth(.2);doc.rect(cx,cy,cw,ih);
+        doc.addImage(await blobToDataUrl(r.blob),"JPEG",cx+(cw-iw)/2,cy+(ih-ihh)/2,iw,ihh);
+        const d=dateOf(r.dk);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(80,92,115);
+        doc.text(pad(d.getDate())+"/"+pad(d.getMonth()+1)+" · "+(r.slot==="d"?"Entrada":"Saída")+" "+r.time,cx+cw/2,cy+ih+5,{align:"center"});
+      }
+    }
+  }catch(e){}
   const n=doc.getNumberOfPages();for(let p=1;p<=n;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(140,150,170);doc.text("Página "+p+" de "+n,W-12,Hh-6,{align:"right"});}
   save(full?`Folha de ponto - ${y}.pdf`:`Folha de ponto - ${MESES[view.m]} ${y}.pdf`,doc.output("arraybuffer"));
 }
@@ -1170,7 +1276,11 @@ function exportXlsx(){
   XLSX.utils.book_append_sheet(wb,wr,"Resumo");sheets.forEach(([ws,n])=>XLSX.utils.book_append_sheet(wb,ws,n));
   save("Folha de ponto - "+y+".xlsx",new Uint8Array(XLSX.write(wb,{bookType:"xlsx",type:"array"})));
 }
-$("bkOut").addEventListener("click",()=>save("folha-de-ponto-backup.json",JSON.stringify({app:"folha-ponto",v:2,cfg,years},null,1)));
+$("bkOut").addEventListener("click",async()=>{
+  let fotos=[];
+  try{ const all=await rcAll(); for(const r of (all||[])) fotos.push({key:r.key,dk:r.dk,slot:r.slot,time:r.time,w:r.w,h:r.h,img:await blobToDataUrl(r.blob)}); }catch(e){}
+  save("folha-de-ponto-backup.json",JSON.stringify({app:"folha-ponto",v:3,cfg,years,fotos},null,1));
+});
 
 // ---------- app instalado (Claude para computador) ----------
 let desk=null,trayOn=false,notifOn=false,trayKey="",remindedDay="";
@@ -1250,7 +1360,7 @@ $("btnDesk").addEventListener("click",async()=>{
 // ---------- início ----------
 lsLoad(); applyTheme(); resetWeeks(); tickClock(); renderAll(); bindTilt();
 setSave("busy","Conectando à sua conta…");
-initCloud(); initDl(); initSample(); initDesktop();
+initCloud(); initDl(); initSample(); initDesktop(); rcInit();
 // expõe para testes locais
 window.__fp={parseSheet,parseDateCell,parseTimeCell,span,parseReceipt};
 })();
