@@ -95,6 +95,13 @@ header.top{position:relative;z-index:40;display:flex;flex-wrap:wrap;align-items:
 .save i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .save.ok i{background:var(--pos);box-shadow:0 0 10px var(--pos)} .save.warn i{background:var(--amber);box-shadow:0 0 10px var(--amber)} .save.busy i{background:var(--cyan);animation:pulse 1.4s infinite}
 .menu{position:relative}
+@media (max-width:640px){
+  header.top .actions{position:relative}
+  .menu{position:static}
+  .pop{left:0;right:0;min-width:0;top:calc(100% + 6px)}
+  .pop small{white-space:normal}
+  .save{padding:9px 11px}.save>span{display:none}
+}
 .pop{position:absolute;right:0;top:calc(100% + 8px);z-index:20;min-width:240px;padding:6px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(180deg,var(--pop-a),var(--pop-b));box-shadow:0 24px 50px -16px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:2px}
 .pop button{border:0;background:transparent;text-align:left;padding:9px 12px;border-radius:10px;cursor:pointer;display:flex;gap:10px;align-items:center}
 .pop button:hover{background:var(--row-wk)}
@@ -584,7 +591,7 @@ let db=null,uid=null,cloud=false;
 const LS="folhaPonto.v1";
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify({cfg,years}));}catch(e){}}
 function lsLoad(){try{const s=localStorage.getItem(LS);if(s){const o=JSON.parse(s);if(o.cfg)cfg=Object.assign({},DEFAULT_CFG,o.cfg);if(o.years)years=o.years;}}catch(e){}}
-function setSave(cls,txt){const el=$("save");el.className="save "+cls;el.lastElementChild.textContent=txt;}
+function setSave(cls,txt){const el=$("save");el.className="save "+cls;el.lastElementChild.textContent=txt;el.title=txt;el.setAttribute("aria-label",txt);}
 const dirty=new Set();let saveTimer=null,writing=false;
 function markDirty(id){dirty.add(id);lsSave();if(cloud){setSave("busy","Salvando…");clearTimeout(saveTimer);saveTimer=setTimeout(flush,700);}else setSave("warn","Salvo só neste navegador");}
 async function flush(){
